@@ -1,0 +1,471 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Two themes, as before: Dracula (dark, the default) and Light.
+   `data-theme` on <html> switches them (stores/session.ts `applyTheme`).
+   Every color comes from a token; add a new one to BOTH themes.
+--------------------------------------------------------------------------- */
+:root,
+[data-theme="dracula"] {
+  --bg-page: #21222c;
+  --bg-surface: #282a36;
+  --bg-raised: #2f3241;
+  --bg-muted: rgba(248, 248, 242, 0.06);
+  --bg-input: #1a1b24;
+  --bg-editor: #121319;
+  --bg-gutter: #16171f;
+
+  --text-primary: #f8f8f2;
+  --text-secondary: #c3c5d4;
+  --text-muted: #6272a4;
+  --text-on-accent: #21222c;
+
+  --border: #44475a;
+  --border-light: #33364a;
+
+  --accent: #bd93f9;
+  --accent-hover: #caa4fa;
+  --note: #f1fa8c;
+
+  --critical: #ff5555;
+  --warning: #ffb86c;
+  --info: #8be9fd;
+  --good: #50fa7b;
+
+  /* Editor syntax (Dracula) */
+  --syn-keyword: #ff79c6;
+  --syn-string: #f1fa8c;
+  --syn-comment: #6272a4;
+  --syn-number: #bd93f9;
+  --syn-function: #50fa7b;
+  --syn-type: #8be9fd;
+  --syn-variable: #f8f8f2;
+  --syn-property: #66d9ef;
+  --syn-operator: #ff79c6;
+  --syn-tag: #ff79c6;
+  --syn-attribute: #50fa7b;
+  --syn-heading: #bd93f9;
+  --syn-link: #8be9fd;
+  --syn-meta: #ffb86c;
+  --syn-invalid: #ff5555;
+
+  --selection: rgba(189, 147, 249, 0.3);
+  --search-match: rgba(241, 250, 140, 0.3);
+  --whitespace: rgba(98, 114, 164, 0.55);
+
+  /* Markdown preview */
+  --md-code-fg: #50fa7b;
+  --md-code-bg: #282a36;
+  --md-table-even: #1a1b24;
+
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-page: #e8e8e8;
+  --bg-surface: #f3f3f3;
+  --bg-raised: #fafafa;
+  --bg-muted: rgba(0, 0, 0, 0.05);
+  --bg-input: #ffffff;
+  --bg-editor: #ffffff;
+  --bg-gutter: #f7f7f7;
+
+  --text-primary: #1e1e1e;
+  --text-secondary: #3f4148;
+  --text-muted: #6e7079;
+  --text-on-accent: #ffffff;
+
+  --border: #c8c8c8;
+  --border-light: #dedede;
+
+  --accent: #0078d4;
+  --accent-hover: #0067b8;
+  --note: #b89500;
+
+  --critical: #d13438;
+  --warning: #b3600a;
+  --info: #0066cc;
+  --good: #107c10;
+
+  /* Editor syntax (VS Code Light+) */
+  --syn-keyword: #0000ff;
+  --syn-string: #a31515;
+  --syn-comment: #008000;
+  --syn-number: #098658;
+  --syn-function: #795e26;
+  --syn-type: #267f99;
+  --syn-variable: #001080;
+  --syn-property: #001080;
+  --syn-operator: #000000;
+  --syn-tag: #800000;
+  --syn-attribute: #e50000;
+  --syn-heading: #800000;
+  --syn-link: #0066cc;
+  --syn-meta: #0000ff;
+  --syn-invalid: #ff0000;
+
+  --selection: #add6ff;
+  --search-match: rgba(234, 92, 0, 0.25);
+  --whitespace: rgba(0, 0, 0, 0.25);
+
+  --md-code-fg: #a31515;
+  --md-code-bg: #f3f3f3;
+  --md-table-even: #f7f7f7;
+
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.14);
+  color-scheme: light;
+}
+
+/* Map tokens to Tailwind color utilities (bg-surface, text-content, …). */
+@theme inline {
+  --color-page: var(--bg-page);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-muted: var(--bg-muted);
+  --color-input: var(--bg-input);
+  --color-editor: var(--bg-editor);
+
+  --color-content: var(--text-primary);
+  --color-content-secondary: var(--text-secondary);
+  --color-content-muted: var(--text-muted);
+  --color-on-accent: var(--text-on-accent);
+
+  --color-border: var(--border);
+  --color-border-light: var(--border-light);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-note: var(--note);
+
+  --color-critical: var(--critical);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-good: var(--good);
+
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* The editor font: one stack, resolved by the browser (no app-side font probing needed). */
+  --font-mono: "Cascadia Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+   Shared component classes. Prefer these over one-off utility stacks.
+--------------------------------------------------------------------------- */
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover focus:outline-none disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-critical px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:opacity-90 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-content-secondary transition-colors hover:border-accent hover:text-content focus:outline-none disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  /* Tiny icon-only button (panel headers, tab close). */
+  .btn-icon {
+    @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-content-muted transition-colors hover:bg-muted hover:text-content disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  /* Toggle chip (search options): add `.on` when active. */
+  .btn-toggle {
+    @apply inline-flex h-6 min-w-6 items-center justify-center rounded border border-transparent px-1.5 text-xs text-content-muted transition-colors hover:bg-muted hover:text-content;
+  }
+  .btn-toggle.on {
+    @apply border-accent bg-muted text-content;
+  }
+
+  .field {
+    @apply rounded-md border border-border bg-input px-2.5 py-1.5 text-sm text-content placeholder:text-content-muted focus:border-accent focus:outline-none;
+  }
+  .field-compact {
+    @apply rounded border border-border bg-input px-2 py-1 text-xs text-content placeholder:text-content-muted focus:border-accent focus:outline-none;
+  }
+  .field-label {
+    @apply mb-1 block text-xs font-medium text-content-secondary;
+  }
+
+  .card {
+    @apply rounded-lg border border-border-light bg-surface;
+  }
+
+  /* Side panels (Search, Explorer, Notes). */
+  .panel {
+    @apply flex h-full min-h-0 flex-col bg-page;
+  }
+  .panel-header {
+    @apply flex h-8 shrink-0 items-center gap-1.5 border-b border-border-light bg-surface pr-1 pl-2.5;
+  }
+  .panel-title {
+    @apply flex-1 truncate text-[11px] font-semibold tracking-wide text-content-secondary uppercase;
+  }
+  .panel-empty {
+    @apply px-3 py-6 text-center text-xs text-content-muted;
+  }
+
+  /* Tree rows (Explorer, Notes, search results). */
+  .tree-row {
+    @apply flex h-6 cursor-default items-center gap-1.5 rounded-sm pr-2 text-[12.5px] whitespace-nowrap text-content-secondary hover:bg-muted hover:text-content;
+  }
+  .tree-row.selected {
+    @apply bg-muted text-content;
+  }
+  .tree-row.drop-target {
+    @apply outline outline-1 outline-accent;
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+
+  /* Status bar items. */
+  .status-item {
+    @apply inline-flex h-full shrink-0 items-center gap-1 px-1.5 text-[11px] whitespace-nowrap text-content-muted;
+  }
+  button.status-item {
+    @apply transition-colors hover:bg-muted hover:text-content;
+  }
+  .status-sep {
+    @apply h-3 w-px shrink-0 bg-border;
+  }
+
+  /* Menus (title bar menus, context menus). */
+  .menu {
+    @apply fixed z-50 min-w-48 overflow-hidden rounded-lg border border-border-light bg-surface py-1 text-left shadow-[var(--shadow-md)];
+  }
+  .menu-item {
+    @apply flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] whitespace-nowrap text-content-secondary transition-colors hover:bg-muted hover:text-content focus:bg-muted focus:text-content focus:outline-none disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .menu-sep {
+    @apply my-1 border-t border-border-light;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Editor (CodeMirror)
+--------------------------------------------------------------------------- */
+.cm-editor {
+  height: 100%;
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.5;
+  user-select: text;
+}
+.cm-editor .cm-content {
+  caret-color: var(--text-primary);
+}
+.cm-editor .cm-gutters {
+  background-color: var(--bg-gutter);
+  border-right: 1px solid var(--border-light);
+  color: var(--text-muted);
+}
+.cm-editor .cm-activeLine {
+  background-color: var(--bg-muted);
+}
+.cm-editor .cm-activeLineGutter {
+  background-color: var(--bg-muted);
+  color: var(--text-secondary);
+}
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground,
+.cm-editor .cm-content ::selection {
+  background-color: var(--selection) !important;
+}
+.cm-editor .cm-cursor {
+  border-left-color: var(--text-primary);
+}
+.cm-editor .cm-highlightSpace {
+  background-image: radial-gradient(circle at 50% 55%, var(--whitespace) 15%, transparent 16%);
+}
+.cm-editor .cm-highlightTab {
+  background-image: none;
+  position: relative;
+}
+.cm-editor .cm-highlightTab::before {
+  content: "→";
+  position: absolute;
+  left: 0;
+  color: var(--whitespace);
+}
+.cm-editor .cm-searchMatch {
+  background-color: var(--search-match);
+  outline: 1px solid color-mix(in srgb, var(--warning) 50%, transparent);
+}
+.cm-editor .cm-searchMatch.cm-searchMatch-selected {
+  background-color: color-mix(in srgb, var(--warning) 45%, transparent);
+}
+.cm-editor .cm-selectionMatch {
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.cm-editor .cm-matchingBracket {
+  background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  outline: none;
+}
+.cm-editor .cm-panels {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-light);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.cm-editor .cm-panels input,
+.cm-editor .cm-panels button {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.cm-editor .cm-panels button:hover {
+  border-color: var(--accent);
+}
+.cm-editor .cm-panels input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.cm-editor .cm-panels label {
+  color: var(--text-secondary);
+}
+.cm-editor .cm-panel.cm-search [name="close"] {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+}
+.cm-editor .cm-tooltip {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+}
+.cm-editor .cm-foldPlaceholder {
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+/* Syntax classes, set by the HighlightStyle in components/Editor.tsx. */
+.tok-keyword { color: var(--syn-keyword); }
+.tok-string { color: var(--syn-string); }
+.tok-comment { color: var(--syn-comment); font-style: italic; }
+.tok-number { color: var(--syn-number); }
+.tok-function { color: var(--syn-function); }
+.tok-type { color: var(--syn-type); }
+.tok-variable { color: var(--syn-variable); }
+.tok-property { color: var(--syn-property); }
+.tok-operator { color: var(--syn-operator); }
+.tok-tag { color: var(--syn-tag); }
+.tok-attribute { color: var(--syn-attribute); }
+.tok-heading { color: var(--syn-heading); font-weight: 700; }
+.tok-link { color: var(--syn-link); text-decoration: underline; }
+.tok-meta { color: var(--syn-meta); }
+.tok-invalid { color: var(--syn-invalid); }
+.tok-emphasis { font-style: italic; }
+.tok-strong { font-weight: 700; }
+.tok-strike { text-decoration: line-through; }
+
+/* ---------------------------------------------------------------------------
+   Markdown preview
+--------------------------------------------------------------------------- */
+.markdown-body {
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  line-height: 1.6;
+  user-select: text;
+  max-width: 900px;
+}
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body h1, .markdown-body h2, .markdown-body h3,
+.markdown-body h4, .markdown-body h5, .markdown-body h6 {
+  font-weight: 650;
+  line-height: 1.25;
+  margin: 1.3em 0 0.5em;
+  color: var(--syn-heading);
+}
+.markdown-body h1 { font-size: 1.9em; padding-bottom: 0.25em; border-bottom: 1px solid var(--border-light); }
+.markdown-body h2 { font-size: 1.5em; padding-bottom: 0.2em; border-bottom: 1px solid var(--border-light); }
+.markdown-body h3 { font-size: 1.25em; }
+.markdown-body h4 { font-size: 1.05em; }
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body blockquote, .markdown-body pre, .markdown-body table {
+  margin: 0 0 0.9em;
+}
+.markdown-body ul, .markdown-body ol { padding-left: 1.7em; }
+.markdown-body ul { list-style: disc; }
+.markdown-body ol { list-style: decimal; }
+.markdown-body li + li { margin-top: 0.2em; }
+.markdown-body li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.3em; }
+.markdown-body input[type="checkbox"] { margin-right: 0.4em; accent-color: var(--accent); }
+.markdown-body a { color: var(--syn-link); text-decoration: underline; cursor: pointer; }
+.markdown-body code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--md-code-fg);
+  background: var(--md-code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.markdown-body pre {
+  background: var(--md-code-bg);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 0.8em 1em;
+  overflow: auto;
+}
+.markdown-body pre code { background: none; padding: 0; color: var(--text-primary); }
+.markdown-body blockquote {
+  border-left: 3px solid var(--text-muted);
+  padding: 0.1em 0 0.1em 1em;
+  color: var(--text-secondary);
+}
+.markdown-body hr { border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }
+.markdown-body table { border-collapse: collapse; display: block; overflow: auto; }
+.markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 0.35em 0.75em; }
+.markdown-body th { background: var(--bg-surface); font-weight: 600; }
+.markdown-body tr:nth-child(even) td { background: var(--md-table-even); }
+.markdown-body img { max-width: 100%; }

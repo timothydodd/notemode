@@ -1,64 +1,41 @@
-# Build results
+# Dependencies and build output
+node_modules
+dist
+dist-ssr
+*.local
+# Rust (the workspace target lives at the repo root)
+target
+
+# Tauri generated schemas
+src-tauri/gen
+# Release version stamp written by CI
+src-tauri/tauri.version.json
+
+# Packaging output (installers, MSIX, staging)
+artifacts/
+
+# .NET build output (the archived Avalonia app in _archive/)
 [Bb]in/
 [Oo]bj/
-[Oo]ut/
-[Bb]uild/
-
-# Visual Studio
+publish/
 .vs/
-*.suo
 *.user
-*.userosscache
-*.sln.docstates
-*.userprefs
+*.suo
 
-# JetBrains Rider
+# Editors
+.vscode/*
+!.vscode/extensions.json
 .idea/
-*.sln.iml
 
-# VS Code
-.vscode/
-
-# NuGet
-*.nupkg
-**/packages/*
-!**/packages/build/
-
-# User files
-*.rsuser
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
-
-# Mono auto generated files
-mono_crash.*
-
-# Windows
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-
-# macOS
+# OS
 .DS_Store
-.AppleDouble
-.LSOverride
-
-# Linux
+Thumbs.db
+Desktop.ini
 *~
 
 # Logs
 *.log
-
-# Test results
-[Tt]est[Rr]esult*/
-[Tt]est[Cc]overage*/
-
-# Publish output
-publish/
+npm-debug.log*
 
 # Claude Code
 .claude/
-
-# Packaging output (installers, MSIX, staging)
-artifacts/

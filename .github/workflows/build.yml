@@ -30,14 +30,23 @@ jobs:
     runs-on: windows-latest
     # A hung build must not hold a runner for hours (the default limit is six).
     timeout-minutes: 45
-
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
+          node-version: 22
+          cache: npm
 
+      # Third-party actions are pinned to a commit (tag in the comment) so a moved tag cannot change
+      # what runs in this pipeline.
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      # One version for everything: tags use the tag, manual runs their input or 0.0.<run>.
       - name: Version
         shell: pwsh
         env:
@@ -50,7 +59,10 @@ jobs:
           } else {
             $version = "0.0.${{ github.run_number }}"
           }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Tag must be vX.Y.Z (got ${{ github.ref_name }})" }
           "APP_VERSION=$version" >> $env:GITHUB_ENV
+          # Stamped into the executable (version resource, Settings > About) by tauri build.
+          @{ version = $version } | ConvertTo-Json | Set-Content src-tauri/tauri.version.json
           Write-Host "Version $version"
 
       # A release needs its description (docs/releases/<tag>.md). Checked first, so a tag without
@@ -65,53 +77,64 @@ jobs:
           }
           Write-Host "Release notes: $notes"
 
-      - name: Restore
-        run: dotnet restore src/NoteMode.sln
+      - name: Install frontend dependencies
+        run: npm ci
 
-      - name: Build
-        run: dotnet build src/NoteMode.sln --configuration Release --no-restore -p:Version=${{ env.APP_VERSION }}
+      - name: Frontend type check
+        run: npx tsc --noEmit
 
-      # Native AOT: one self-contained native executable, no .NET runtime needed on the target.
-      # Needs the C++ build tools that ship with Visual Studio on the hosted Windows image. Release and
-      # manual runs publish (and maybe sign) their own in the release job.
-      - name: Publish (Native AOT)
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        run: >
-          dotnet publish src/NoteMode
-          --configuration Release
-          --runtime win-x64
-          --output publish
-          -p:Version=${{ env.APP_VERSION }}
+      # The Tauri-free crates hold the logic; their tests run everywhere.
+      - name: Test
+        run: cargo test -p notemode-core -p notemode-store
 
-      - name: Drop debug symbols from the publish folder
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
-        shell: pwsh
-        run: Get-ChildItem publish -Filter *.pdb | Remove-Item
+      # The committed notices must match the lockfiles; the full license texts ship with releases.
+      - name: Third-party licenses
+        run: |
+          python scripts/third-party-notices.py --check --texts artifacts/licenses/THIRD_PARTY_LICENSES.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md artifacts/licenses/
 
-      - name: Upload build
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
+      # Builds the frontend (beforeBuildCommand) and the release executable. The installer is built
+      # separately (Inno Setup) so the executable can be signed first.
+      - name: Build app
+        run: npx tauri build --no-bundle --config src-tauri/tauri.version.json
+
+      - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: NoteMode-win-x64
-          path: publish/
+          name: NoteMode-exe
+          path: target/release/NoteMode.exe
+          if-no-files-found: error
 
-  # macOS: Native AOT for Apple Silicon and Intel joined into one universal binary, NoteMode.app with an
-  # ad-hoc signature, in a .dmg. Every event builds it; tags attach the .dmg to the GitHub release.
-  # No Apple Developer ID is configured, so it is not notarized (see docs/building.md).
+      - name: Upload license files
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteMode-licenses
+          path: artifacts/licenses/
+          if-no-files-found: error
+
+  # macOS: one universal (Apple Silicon + Intel) NoteMode.app in a .dmg. Every event builds it; tags
+  # attach the .dmg to the GitHub release. No Apple Developer ID is configured, so it is signed ad hoc
+  # and not notarized (see docs/building.md).
   macos:
     runs-on: macos-latest
     timeout-minutes: 45
-    permissions:
-      contents: read
-
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
+          node-version: 22
+          cache: npm
 
-      # Same rule as the Windows jobs: tag, manual version input, or 0.0.<run>.
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      # Same rules as the Windows jobs: tag, manual version input, or 0.0.<run>.
       - name: Version
         shell: bash
         env:
@@ -122,26 +145,47 @@ jobs:
           elif [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             version="$INPUT_VERSION"
           else
-            version="0.0.${{ github.run_number }}"
+            version="0.0.$GITHUB_RUN_NUMBER"
           fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must be vX.Y.Z (got $GITHUB_REF_NAME)"; exit 1; }
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
           echo "Version $version"
 
-      - name: Build
-        run: dotnet build src/NoteMode.sln --configuration Release -p:Version=${{ env.APP_VERSION }}
+      - name: Install frontend dependencies
+        run: npm ci
 
-      # Publishes osx-arm64 and osx-x64 (the hosted Xcode links both), lipo-joins them, builds the
-      # bundle and the .dmg in artifacts/.
-      - name: Package (app bundle + dmg)
-        run: ./packaging/build-macos.sh --version "${{ env.APP_VERSION }}" --arch universal --output artifacts
+      # The macOS code paths (paths, permissions, symlinks on save) are exercised here.
+      - name: Test
+        run: cargo test -p notemode-core -p notemode-store
+
+      - name: Build app (.app + .dmg, universal)
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.version.json
+
+      # An app whose bundle isn't sealed is reported as "damaged" by Gatekeeper once downloaded.
+      # bundle.macOS.signingIdentity "-" makes Tauri sign it ad hoc; this keeps that from regressing.
+      - name: Verify bundle signature
+        shell: bash
+        run: |
+          app=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -n 1)
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E "Signature|flags|Sealed Resources"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/NoteMode"
+
+      - name: Collect the download
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "artifacts/NoteMode-$APP_VERSION-macos-universal.dmg"
 
       - name: Upload dmg
         uses: actions/upload-artifact@v4
         with:
           name: NoteMode-macos
           path: artifacts/NoteMode-*.dmg
+          if-no-files-found: error
 
-  # Tag builds and manual runs: installers, Store package and (tags only) code signing.
+  # Tag builds and manual runs: installer, portable zip, Store package and (tags only) code signing.
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
@@ -169,12 +213,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      # One version for everything: the assembly (shown in Settings > About), the release zip, the
-      # installers and the MSIX manifest. Tags use the tag; manual runs get their version input or 0.0.<run>.
       - name: Version
         shell: pwsh
         env:
@@ -188,68 +226,42 @@ jobs:
             $version = "0.0.${{ github.run_number }}"
           }
           "APP_VERSION=$version" >> $env:GITHUB_ENV
-          Write-Host "Version $version"
 
-      - name: Publish (Native AOT)
-        run: >
-          dotnet publish src/NoteMode
-          --configuration Release
-          --runtime win-x64
-          --output publish
-          -p:Version=${{ env.APP_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: NoteMode-exe
+          path: build
 
-      - name: Drop debug symbols from the publish folder
+      - uses: actions/download-artifact@v4
+        with:
+          name: NoteMode-licenses
+          path: build/licenses
+
+      - name: Stage installer files
         shell: pwsh
-        run: Get-ChildItem publish -Filter *.pdb | Remove-Item
+        run: ./packaging/Build-Installer.ps1 -Step Stage -Version "${{ env.APP_VERSION }}" -Exe build/NoteMode.exe -Licenses build/licenses
 
-      - name: Publish installer binaries
-        shell: pwsh
-        run: ./packaging/Build-Installer.ps1 -Stage Publish -Version "${{ env.APP_VERSION }}"
-
-      # Third-party actions are pinned to a commit (tag in the comment) so a moved tag cannot change
-      # what runs with the signing identity.
       - name: Azure login (code signing)
         if: env.SIGN == 'true'
-        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Sign what ends up on users' disks before it is zipped or packed into an installer. The MSIX is
-      # left alone: the Store signs it.
-      - name: Sign the release zip contents
+      # Sign the executable before it is packed into the installer, the zip and the MSIX. Only our
+      # own exe: the staged WebView2 bootstrapper is already signed by Microsoft.
+      - name: Sign the executable
         if: env.SIGN == 'true'
-        uses: azure/trusted-signing-action@1d365fec12862c4aa68fcac418143d73f0cea293 # v0.5.11
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           trusted-signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
-          files-folder: publish
-          files-folder-filter: exe,dll
+          files: ${{ github.workspace }}\artifacts\installer-stage\NoteMode.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
-
-      - name: Sign the installer binaries
-        if: env.SIGN == 'true'
-        uses: azure/trusted-signing-action@1d365fec12862c4aa68fcac418143d73f0cea293 # v0.5.11
-        with:
-          endpoint: ${{ vars.SIGNING_ENDPOINT }}
-          trusted-signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
-          files-folder: artifacts/installer-stage
-          files-folder-filter: exe,dll
-          files-folder-recurse: true
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Upload build
-        uses: actions/upload-artifact@v4
-        with:
-          name: NoteMode-win-x64
-          path: publish/
 
       # Tag builds produce the unsigned package for Partner Center (the Store signs it).
       # Manual runs produce a test package: signed with a throwaway certificate when "sign" is set,
@@ -262,7 +274,7 @@ jobs:
           STORE_PUBLISHER_DISPLAY: ${{ secrets.STORE_PUBLISHER_DISPLAY }}
         run: |
           $sign = "${{ github.event.inputs.sign }}" -eq "true" -and "${{ github.event_name }}" -eq "workflow_dispatch"
-          ./packaging/Build-Msix.ps1 -Version "${{ env.APP_VERSION }}.0" -Output artifacts -Sign:$sign
+          ./packaging/Build-Msix.ps1 -Version "${{ env.APP_VERSION }}.0" -Output artifacts -Exe artifacts/installer-stage/NoteMode.exe -Sign:$sign
 
       - name: Upload Store package
         uses: actions/upload-artifact@v4
@@ -272,16 +284,15 @@ jobs:
             artifacts/*.msix
             artifacts/*.cer
 
-      # Direct-download installer (Inno Setup), built from the binaries signed above.
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-          ./packaging/Build-Installer.ps1 -Stage Compile -Version "${{ env.APP_VERSION }}" -Output artifacts
+          ./packaging/Build-Installer.ps1 -Step Compile -Version "${{ env.APP_VERSION }}" -Output artifacts
 
       - name: Sign the installer
         if: env.SIGN == 'true'
-        uses: azure/trusted-signing-action@1d365fec12862c4aa68fcac418143d73f0cea293 # v0.5.11
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           trusted-signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
@@ -292,50 +303,56 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      # After signing, so the published hashes match the files people download.
-      - name: Hash the installer
+      # Portable: the exe (needs WebView2, which Windows 10/11 have) plus the license files.
+      - name: Package portable zip
         shell: pwsh
         run: |
-          $lines = Get-ChildItem artifacts -Filter "NoteMode-Setup-*.exe" | ForEach-Object {
+          $stage = "artifacts/installer-stage"
+          Compress-Archive -Path "$stage/NoteMode.exe", "$stage/Assets", "$stage/LICENSE", "$stage/THIRD_PARTY_NOTICES.md", "$stage/THIRD_PARTY_LICENSES.txt" -DestinationPath "artifacts/NoteMode-v${{ env.APP_VERSION }}-win-x64.zip"
+          Copy-Item "$stage/THIRD_PARTY_LICENSES.txt" artifacts/
+
+      # After signing, so the published hashes match the files people download.
+      - name: Hash the downloads
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem artifacts -File | Where-Object { $_.Name -like "NoteMode-Setup-*.exe" -or $_.Name -like "NoteMode-v*-win-x64.zip" } | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           }
           $lines
           # LF endings, or "sha256sum -c" on Linux/macOS reads the file names with a trailing CR.
           [System.IO.File]::WriteAllText("$PWD/artifacts/SHA256SUMS.txt", (($lines -join "`n") + "`n"))
 
-      - name: Upload installer
+      - name: Report signing
+        shell: pwsh
+        run: |
+          foreach ($f in @("artifacts/installer-stage/NoteMode.exe") + (Get-ChildItem artifacts -Filter "NoteMode-Setup-*.exe").FullName) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host ("{0}: {1} {2}" -f (Split-Path $f -Leaf), $s.Status, $s.SignerCertificate.Subject)
+            if ($env:SIGN -eq 'true' -and $s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+
+      - name: Upload release files
         uses: actions/upload-artifact@v4
         with:
-          name: NoteMode-installer
+          name: NoteMode-release
           path: |
             artifacts/NoteMode-Setup-*.exe
+            artifacts/NoteMode-v*-win-x64.zip
             artifacts/SHA256SUMS.txt
-
-      - name: Package release zip
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: Compress-Archive -Path publish/* -DestinationPath "NoteMode-${{ github.ref_name }}-win-x64.zip"
-
-      - name: Upload release zip
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
-        with:
-          name: NoteMode-release-zip
-          path: NoteMode-${{ github.ref_name }}-win-x64.zip
+            artifacts/THIRD_PARTY_LICENSES.txt
+          if-no-files-found: error
 
   # Installs, upgrades and uninstalls the installer just built on a clean runner.
   installer-smoke:
     needs: release
     runs-on: windows-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
         with:
-          name: NoteMode-installer
+          name: NoteMode-release
           path: installers
 
       - name: Install, check, upgrade, uninstall
@@ -352,8 +369,8 @@ jobs:
           name: installer-smoke-logs
           path: ${{ runner.temp }}/notemode-installer-logs/
 
-  # Only this job can write to the repository, and only for a tag whose installer passed the smoke test
-  # and whose macOS build succeeded.
+  # Only this job can write to the repository, and only for a tag whose installer passed the smoke
+  # test and whose macOS build succeeded.
   github-release:
     needs: [release, installer-smoke, macos]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -370,21 +387,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: NoteMode-installer
+          name: NoteMode-release
           path: artifacts
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: NoteMode-release-zip
-          path: .
 
       - uses: actions/download-artifact@v4
         with:
           name: NoteMode-macos
           path: artifacts
 
-      # The Windows job hashed the installer; add the disk image so one SHA256SUMS.txt covers both
-      # ("sha256sum -c SHA256SUMS.txt" next to the downloads).
+      # One SHA256SUMS.txt for every download ("sha256sum -c SHA256SUMS.txt" next to them).
       - name: Hash the macOS disk image
         working-directory: artifacts
         run: sha256sum NoteMode-*.dmg | tee -a SHA256SUMS.txt
@@ -393,10 +404,11 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: |
-            NoteMode-${{ github.ref_name }}-win-x64.zip
             artifacts/NoteMode-Setup-*.exe
+            artifacts/NoteMode-v*-win-x64.zip
             artifacts/NoteMode-*.dmg
             artifacts/SHA256SUMS.txt
+            artifacts/THIRD_PARTY_LICENSES.txt
           name: NoteMode ${{ github.ref_name }}
           # The written description, followed by GitHub's "Full Changelog" link.
           body_path: repo/docs/releases/${{ github.ref_name }}.md

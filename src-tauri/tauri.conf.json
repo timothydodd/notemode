@@ -1,0 +1,81 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NoteMode",
+  "mainBinaryName": "NoteMode",
+  "version": "0.5.0",
+  "identifier": "com.timothydodd.notemode",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1480",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "NoteMode",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 400,
+        "minHeight": 300,
+        "center": true,
+        "visible": false,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "A lightweight text editor that remembers your session",
+    "copyright": "Copyright (c) Tim Dodd",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["txt", "log", "md", "markdown", "rst", "csv", "tsv"],
+        "name": "Text document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["json", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "properties"],
+        "name": "Configuration file",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["html", "htm", "css", "scss", "sass", "less", "svg"],
+        "name": "Web file",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["cs", "java", "py", "js", "ts", "jsx", "tsx", "c", "cpp", "h", "hpp", "go", "rs", "rb", "php", "swift", "kt", "scala", "fs", "fsx"],
+        "name": "Source code",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["sh", "bash", "ps1", "psm1", "bat", "cmd", "lua", "pl", "r", "sql", "graphql", "proto"],
+        "name": "Script",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    }
+  }
+}

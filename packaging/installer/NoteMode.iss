@@ -2,7 +2,8 @@
 ; passes the defines below.
 ;
 ;   /DAppVersion=1.2.3        required
-;   /DStageDir=<dir>          required: the Native AOT publish folder
+;   /DStageDir=<dir>          required: NoteMode.exe (tauri build), Assets\FileIcons\*.ico, the license
+;                             files and MicrosoftEdgeWebview2Setup.exe (Build-Installer.ps1 -Step Stage)
 ;   /DOutputDir=<dir>         required
 ;
 ; Installs per machine under Program Files\NoteMode (the same folder the old MSI used, so file
@@ -59,7 +60,13 @@ Name: "contextmenu"; Description: "Add ""Edit with NoteMode"" to the Explorer co
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#StageDir}\NoteMode.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Per-category icons for file associations made in Settings (src-tauri/src/associations.rs).
+Source: "{#StageDir}\Assets\FileIcons\*.ico"; DestDir: "{app}\Assets\FileIcons"; Flags: ignoreversion
+Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#StageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [Icons]
 Name: "{group}\NoteMode"; Filename: "{app}\NoteMode.exe"
@@ -79,6 +86,7 @@ Root: HKA; Subkey: "Software\Classes\Applications\NoteMode.exe"; ValueType: stri
 Root: HKA; Subkey: "Software\Classes\Applications\NoteMode.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\NoteMode.exe"" ""%1"""
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing the Microsoft Edge WebView2 runtime..."; Flags: waituntilterminated; Check: NeedsWebView2
 Filename: "{app}\NoteMode.exe"; Description: "Start NoteMode"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
@@ -86,6 +94,24 @@ const
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\';
   UserClassesKey = 'Software\Classes';
   ERROR_SUCCESS = 0;
+  WebView2ClientKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+{ NoteMode's UI runs in the Microsoft Edge WebView2 runtime. It is present when EdgeUpdate reports
+  a version for its client id, machine-wide (either registry view) or for this user. Windows 11 and
+  updated Windows 10 already have it. }
+function HasWebView2Version(RootKey: Integer; const Key: String): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(RootKey, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function NeedsWebView2: Boolean;
+begin
+  Result := not (HasWebView2Version(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
+    or HasWebView2Version(HKLM, WebView2ClientKey)
+    or HasWebView2Version(HKCU, WebView2ClientKey));
+end;
 
 function MsiEnumRelatedProducts(lpUpgradeCode: String; dwReserved: Cardinal; iProductIndex: Cardinal; lpProductBuf: String): Cardinal;
   external 'MsiEnumRelatedProductsW@msi.dll stdcall';

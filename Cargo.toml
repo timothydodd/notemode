@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/notemode-core",
+  "crates/notemode-store",
+  "src-tauri",
+]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/timothydodd/notemode"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+regex = "1"
+uuid = { version = "1", features = ["v4"] }
+encoding_rs = "0.8"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "unwind"
+strip = true

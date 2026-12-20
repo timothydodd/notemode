@@ -1,28 +1,35 @@
 <#
 .SYNOPSIS
-  Builds the direct-download installer, NoteMode-Setup-<ver>.exe.
+  Builds the direct-download installer, NoteMode-Setup-<version>.exe (Inno Setup 6).
 
 .DESCRIPTION
-  Publishes NoteMode as Native AOT win-x64 (needs the Visual Studio C++ build tools) into
-  artifacts\installer-stage and compiles packaging\installer\NoteMode.iss with Inno Setup 6.
-
-.PARAMETER Stage
-  Publish  only publish the binaries into artifacts\installer-stage
-  Compile  only compile the installer from an existing stage folder
-  All      both (default)
-  CI runs the two halves separately so the binaries can be code-signed in between; the installer
+  Stage   copies the release executable (built by `npx tauri build --no-bundle`), the file-type
+          icons, the license files and the Microsoft Edge WebView2 bootstrapper into
+          artifacts\installer-stage
+  Compile compiles packaging\installer\NoteMode.iss from that stage folder
+  All     both (default)
+  CI runs the halves separately so the executable can be code-signed between them; the installer
   itself is signed after Compile.
+
 .PARAMETER Version
   Three-part version, the same one the app is built with.
+.PARAMETER Exe
+  The built executable (default: target\release\NoteMode.exe, the workspace target dir).
+.PARAMETER Licenses
+  Folder holding LICENSE, THIRD_PARTY_NOTICES.md and THIRD_PARTY_LICENSES.txt. Default: generate
+  them here with scripts\third-party-notices.py (needs Python, cargo and node_modules).
 
 .EXAMPLE
-  .\packaging\Build-Installer.ps1 -Version 0.3.0
+  npx tauri build --no-bundle
+  .\packaging\Build-Installer.ps1 -Version 0.5.0
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet("All", "Publish", "Compile")]
-    [string]$Stage = "All",
-    [string]$Version = "0.4.0",
+    [ValidateSet("All", "Stage", "Compile")]
+    [string]$Step = "All",
+    [string]$Version = "0.5.0",
+    [string]$Exe = "",
+    [string]$Licenses = "",
     [string]$Output = "artifacts"
 )
 
@@ -30,18 +37,47 @@ $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $stageDir = Join-Path $root "artifacts\installer-stage"
 $outDir = Join-Path $root $Output
+if (-not $Exe) { $Exe = Join-Path $root "target\release\NoteMode.exe" }
 New-Item $outDir -ItemType Directory -Force | Out-Null
 
-if ($Stage -ne "Compile") {
+if ($Step -ne "Compile") {
+    if (-not (Test-Path $Exe)) { throw "No executable at $Exe. Build it first: npx tauri build --no-bundle" }
     if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
-    Write-Host "Publishing NoteMode (Native AOT win-x64)..."
-    dotnet publish (Join-Path $root "src\NoteMode") -c Release -r win-x64 -o $stageDir -p:Version=$Version
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
-    Get-ChildItem $stageDir -Recurse -Filter *.pdb | Remove-Item
-    if ($Stage -eq "Publish") { return }
+    New-Item $stageDir -ItemType Directory -Force | Out-Null
+    Copy-Item $Exe (Join-Path $stageDir "NoteMode.exe")
+
+    $icons = Join-Path $stageDir "Assets\FileIcons"
+    New-Item $icons -ItemType Directory -Force | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot "installer\FileIcons\*.ico") $icons
+
+    # Shipped next to the exe: most third-party licenses require their text to go with binaries.
+    if ($Licenses) {
+        foreach ($f in "LICENSE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_LICENSES.txt") {
+            $src = Join-Path $Licenses $f
+            if (-not (Test-Path $src)) { throw "Missing $src" }
+            Copy-Item $src $stageDir
+        }
+    } else {
+        Push-Location $root
+        try {
+            python scripts/third-party-notices.py --texts (Join-Path $stageDir "THIRD_PARTY_LICENSES.txt")
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't generate the third-party license texts" }
+        } finally { Pop-Location }
+        Copy-Item (Join-Path $root "LICENSE"), (Join-Path $root "THIRD_PARTY_NOTICES.md") $stageDir
+    }
+
+    # Evergreen bootstrapper (~2 MB): the installer runs it only when WebView2 is missing.
+    Write-Host "Downloading the WebView2 bootstrapper..."
+    $bootstrapper = Join-Path $stageDir "MicrosoftEdgeWebview2Setup.exe"
+    Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $bootstrapper -UseBasicParsing
+    $sig = Get-AuthenticodeSignature $bootstrapper
+    if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+        throw "The WebView2 bootstrapper isn't validly signed by Microsoft ($($sig.Status)); refusing to ship it."
+    }
+    if ($Step -eq "Stage") { return }
 }
-if (-not (Test-Path (Join-Path $stageDir "NoteMode.exe"))) {
-    throw "Nothing staged at $stageDir. Run with -Stage Publish (or All) first."
+foreach ($f in "NoteMode.exe", "THIRD_PARTY_LICENSES.txt", "MicrosoftEdgeWebview2Setup.exe") {
+    if (-not (Test-Path (Join-Path $stageDir $f))) { throw "$f is not staged at $stageDir. Run with -Step Stage (or All) first." }
 }
 
 $iscc = @(
@@ -55,7 +91,4 @@ if (-not $iscc) { throw "Inno Setup 6 not found. Install it from https://jrsoftw
 Write-Host "Compiling NoteMode-Setup-$Version.exe..."
 & $iscc /Qp "/DAppVersion=$Version" "/DStageDir=$stageDir" "/DOutputDir=$outDir" (Join-Path $PSScriptRoot "installer\NoteMode.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-
-Get-ChildItem $outDir -Filter "NoteMode-Setup-$Version.exe" | ForEach-Object {
-    "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
-} | Tee-Object -FilePath (Join-Path $outDir "SHA256SUMS.txt")
+Write-Host "Built $(Join-Path $outDir "NoteMode-Setup-$Version.exe")"

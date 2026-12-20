@@ -6,7 +6,7 @@
 
 A lightweight, fast text editor that remembers your session. Close it, restart your PC, come back
 next week: every tab is still open, including the ones you never saved. Free and open source, built
-with C# and [Avalonia](https://avaloniaui.net/).
+with Rust and [Tauri](https://tauri.app/).
 
 ## Features
 
@@ -34,13 +34,17 @@ with C# and [Avalonia](https://avaloniaui.net/).
 
 ## Install
 
-Windows 10/11 (x64). No .NET runtime needed. Download from the
+Windows 10/11 (x64). Uses the Microsoft Edge WebView2 runtime that Windows ships with (the installer
+adds it if it is missing). Download from the
 [latest release](https://github.com/timothydodd/notemode/releases/latest):
 
 | Download | What it is |
 | --- | --- |
 | `NoteMode-Setup-<ver>.exe` | **Recommended.** Installs NoteMode, adds it to the Start menu, "Open with" and (optional) the Explorer context menu. Upgrades an older MSI install in place. |
 | `NoteMode-v<ver>-win-x64.zip` | Portable: unzip anywhere and run `NoteMode.exe`. |
+
+Upgrading from 0.4.x or earlier keeps everything: the new version reads the same `~/.notemode`
+folder (tabs, notes, unsaved edits).
 
 macOS 12 or later (Apple Silicon and Intel):
 
@@ -93,19 +97,21 @@ NoteMode makes no network connections ([privacy policy](docs/privacy.md)). Unins
 ```bash
 git clone https://github.com/timothydodd/notemode.git
 cd notemode
-dotnet run --project src/NoteMode
+npm install
+npm run tauri dev
 ```
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). On macOS, `packaging/build-macos.sh`
-builds `NoteMode.app` and a `.dmg` (needs the Xcode Command Line Tools). Installers, the Store
-package, code signing, releases and the screenshot tool are covered in [docs/building.md](docs/building.md).
+Needs [Node.js](https://nodejs.org/) 22+, [Rust](https://rustup.rs/) and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS. Installers, the Store
+package, code signing and releases are covered in [docs/building.md](docs/building.md). The
+previous C# / Avalonia version is kept in `_archive/` for reference.
 
 ## Tech stack
 
-- [Avalonia UI](https://avaloniaui.net/) - cross-platform UI framework
-- [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) - text editor component
-- [Markdown.Avalonia](https://github.com/whistyun/Markdown.Avalonia) - Markdown preview
-- Native AOT - a single native executable, fast to start
+- [Tauri 2](https://tauri.app/) and Rust - desktop shell, file handling, encodings, search
+- [React](https://react.dev/) + TypeScript - user interface
+- [CodeMirror 6](https://codemirror.net/) - text editor and syntax highlighting
+- [marked](https://marked.js.org/) + [DOMPurify](https://github.com/cure53/DOMPurify) - Markdown preview
 
 ## License
 

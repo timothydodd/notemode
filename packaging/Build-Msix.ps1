@@ -3,8 +3,9 @@
   Builds the Microsoft Store package (MSIX) for NoteMode.
 
 .DESCRIPTION
-  Publishes a Native AOT win-x64 build (needs the Visual Studio C++ build tools), stamps the package
-  manifest with the identity from Partner Center, and packs it with makeappx from the Windows SDK. The result is unsigned: Partner
+  Packages the release executable (`npx tauri build --no-bundle`, signed first in CI), stamps the
+  package manifest with the identity from Partner Center, and packs it with makeappx from the
+  Windows SDK. The UI needs the Microsoft Edge WebView2 runtime, which Windows 10/11 ship with. The result is unsigned: Partner
   Center signs Store submissions. Use -Sign to sign with a self-signed certificate for sideload testing.
 
 .PARAMETER PackageName
@@ -15,6 +16,8 @@
   Publisher display name from the same page.
 .PARAMETER Version
   Four-part package version. Store versions must end in .0.
+.PARAMETER Exe
+  The built executable (default: target\release\NoteMode.exe).
 
 .EXAMPLE
   .\packaging\Build-Msix.ps1 -PackageName 12345TimDodd.NoteMode -Publisher "CN=..." -PublisherDisplay "Tim Dodd" -Version 1.0.0.0
@@ -28,6 +31,7 @@ param(
     [string]$PublisherDisplay = $env:STORE_PUBLISHER_DISPLAY,
     [string]$Version = "1.0.0.0",
     [string]$Output = "artifacts",
+    [string]$Exe = "",
     [switch]$Sign
 )
 
@@ -47,17 +51,14 @@ $makeappx = Join-Path $sdkBin "makeappx.exe"
 $makepri = Join-Path $sdkBin "makepri.exe"
 $signtool = Join-Path $sdkBin "signtool.exe"
 
-# --- Publish (Native AOT: a self-contained native executable, so the Store package needs no runtime) --
+# --- Stage the executable ------------------------------------------------------------------------
 $stage = Join-Path $root "artifacts\msix-stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item $stage -ItemType Directory | Out-Null
-
-Write-Host "Publishing Native AOT win-x64..."
-# The assembly carries the same number as the package (without the fourth, Store-reserved part).
-$appVersion = ($Version.Split(".") | Select-Object -First 3) -join "."
-dotnet publish (Join-Path $root "src\NoteMode") -c Release -r win-x64 -o $stage -p:Version=$appVersion
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
-Get-ChildItem $stage -Filter *.pdb | Remove-Item
+if (-not $Exe) { $Exe = Join-Path $root "target\release\NoteMode.exe" }
+if (-not (Test-Path $Exe)) { throw "No executable at $Exe. Build it first: npx tauri build --no-bundle" }
+Copy-Item $Exe (Join-Path $stage "NoteMode.exe")
+foreach ($f in "LICENSE", "THIRD_PARTY_NOTICES.md") { Copy-Item (Join-Path $root $f) $stage }
 
 # --- Manifest and assets ------------------------------------------------------------------------
 Copy-Item (Join-Path $PSScriptRoot "Assets") (Join-Path $stage "Assets") -Recurse
