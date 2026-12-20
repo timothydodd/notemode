@@ -113,78 +113,6 @@ jobs:
           path: artifacts/licenses/
           if-no-files-found: error
 
-  # macOS: one universal (Apple Silicon + Intel) NoteMode.app in a .dmg. Every event builds it; tags
-  # attach the .dmg to the GitHub release. No Apple Developer ID is configured, so it is signed ad hoc
-  # and not notarized (see docs/building.md).
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: stable
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-
-      # Same rules as the Windows jobs: tag, manual version input, or 0.0.<run>.
-      - name: Version
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          elif [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            version="$INPUT_VERSION"
-          else
-            version="0.0.$GITHUB_RUN_NUMBER"
-          fi
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must be vX.Y.Z (got $GITHUB_REF_NAME)"; exit 1; }
-          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
-          echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
-          echo "Version $version"
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      # The macOS code paths (paths, permissions, symlinks on save) are exercised here.
-      - name: Test
-        run: cargo test -p notemode-core -p notemode-store
-
-      - name: Build app (.app + .dmg, universal)
-        run: npx tauri build --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.version.json
-
-      # An app whose bundle isn't sealed is reported as "damaged" by Gatekeeper once downloaded.
-      # bundle.macOS.signingIdentity "-" makes Tauri sign it ad hoc; this keeps that from regressing.
-      - name: Verify bundle signature
-        shell: bash
-        run: |
-          app=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -n 1)
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -E "Signature|flags|Sealed Resources"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -archs "$app/Contents/MacOS/NoteMode"
-
-      - name: Collect the download
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "artifacts/NoteMode-$APP_VERSION-macos-universal.dmg"
-
-      - name: Upload dmg
-        uses: actions/upload-artifact@v4
-        with:
-          name: NoteMode-macos
-          path: artifacts/NoteMode-*.dmg
-          if-no-files-found: error
-
   # Tag builds and manual runs: installer, portable zip, Store package and (tags only) code signing.
   release:
     needs: build
@@ -370,9 +298,9 @@ jobs:
           path: ${{ runner.temp }}/notemode-installer-logs/
 
   # Only this job can write to the repository, and only for a tag whose installer passed the smoke
-  # test and whose macOS build succeeded.
+  # test. The macOS build is made and published locally (docs/building.md), not here.
   github-release:
-    needs: [release, installer-smoke, macos]
+    needs: [release, installer-smoke]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -390,23 +318,12 @@ jobs:
           name: NoteMode-release
           path: artifacts
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: NoteMode-macos
-          path: artifacts
-
-      # One SHA256SUMS.txt for every download ("sha256sum -c SHA256SUMS.txt" next to them).
-      - name: Hash the macOS disk image
-        working-directory: artifacts
-        run: sha256sum NoteMode-*.dmg | tee -a SHA256SUMS.txt
-
       - name: Create GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: |
             artifacts/NoteMode-Setup-*.exe
             artifacts/NoteMode-v*-win-x64.zip
-            artifacts/NoteMode-*.dmg
             artifacts/SHA256SUMS.txt
             artifacts/THIRD_PARTY_LICENSES.txt
           name: NoteMode ${{ github.ref_name }}
@@ -414,75 +331,13 @@ jobs:
           body_path: repo/docs/releases/${{ github.ref_name }}.md
           generate_release_notes: true
 
-  # Tags only: the macOS build for Drydock. Same app as the GitHub release's (universal), plus in-app updates
-  # (cargo feature drydock-updates + src-tauri/tauri.drydock.conf.json), so only copies installed
-  # from Drydock update themselves. Never part of the Store (MSIX) package, which is Windows-only. Signs the updater bundle (.app.tar.gz + .sig) with the key in
-  # the TAURI_SIGNING_PRIVATE_KEY secret; its public half is in tauri.drydock.conf.json.
-  drydock-macos:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: stable
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-
-      - name: Version
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must be vX.Y.Z (got $GITHUB_REF_NAME)"; exit 1; }
-          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
-          echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Build app, disk image and updater bundle
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: >-
-          npx tauri build --target universal-apple-darwin --bundles app,dmg --features drydock-updates
-          --config src-tauri/tauri.version.json --config src-tauri/tauri.drydock.conf.json
-
-      - name: Verify bundle signature
-        run: |
-          app=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -n 1)
-          codesign --verify --deep --strict --verbose=2 "$app"
-
-      # Drydock tells platform and architecture apart by file name.
-      - name: Collect
-        run: |
-          mkdir -p drydock
-          base="drydock/NoteMode-$APP_VERSION-macos-universal"
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "$base.dmg"
-          cp target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz "$base.app.tar.gz"
-          cp target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig "$base.app.tar.gz.sig"
-          ls -l drydock
-
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: notemode-drydock-macos
-          path: drydock/
-          if-no-files-found: error
-
   # Publishes the release on Drydock (https://registry.dodd.rocks/p/notemode): the Windows downloads
-  # of the GitHub release and the macOS build above. Runs on the self-hosted "drydock" runners in
-  # the home cluster, which can reach Drydock and carry its token. Notes: the GitHub release body,
+  # of the GitHub release. The macOS build is made and published locally (docs/building.md); this
+  # adds to the version's release and leaves its Mac files alone. Runs on the self-hosted "drydock"
+  # runners in the home cluster, which can reach Drydock and carry its token. Notes: the GitHub release body,
   # else the annotated tag message, else the commits since the last tag.
   drydock:
-    needs: [github-release, drydock-macos]
+    needs: github-release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: drydock
     timeout-minutes: 15
@@ -495,11 +350,6 @@ jobs:
         with:
           name: NoteMode-release
           path: release
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: notemode-drydock-macos
-          path: drydock
 
       - name: Release notes
         env:
@@ -517,8 +367,8 @@ jobs:
           fi
           cat notes.md
 
-      # Not the GitHub release's .dmg (that one has no updater) nor its SHA256SUMS.txt.
+      # Windows files only (not SHA256SUMS.txt); the Mac files are uploaded locally.
       - name: Publish to Drydock
         run: >-
           drydock-release notemode "${GITHUB_REF_NAME#v}" --notes-file notes.md
-          release/NoteMode-Setup-*.exe release/NoteMode-v*-win-x64.zip release/THIRD_PARTY_LICENSES.txt drydock/*
+          release/NoteMode-Setup-*.exe release/NoteMode-v*-win-x64.zip release/THIRD_PARTY_LICENSES.txt

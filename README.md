@@ -46,7 +46,7 @@ adds it if it is missing). Download from the
 Upgrading from 0.4.x or earlier keeps everything: the new version reads the same `~/.notemode`
 folder (tabs, notes, unsaved edits).
 
-macOS 12 or later (Apple Silicon and Intel):
+macOS 12 or later (Apple Silicon and Intel; published separately, not on GitHub Releases):
 
 | Download | What it is |
 | --- | --- |

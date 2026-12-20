@@ -49,7 +49,7 @@ Windows 10/11 include; the installer adds it when it is missing.
 ```bash
 npx tauri build --bundles app,dmg                                         # this Mac's architecture
 rustup target add x86_64-apple-darwin aarch64-apple-darwin
-npx tauri build --target universal-apple-darwin --bundles app,dmg         # universal, as CI builds it
+npx tauri build --target universal-apple-darwin --bundles app,dmg         # universal, as released
 ```
 
 The bundle is in `target/[universal-apple-darwin/]release/bundle/{macos,dmg}/`. Its Info.plist lists
@@ -103,14 +103,16 @@ UI changes. The privacy policy is `docs/privacy.md`.
 
 ## Releases
 
-`.github/workflows/build.yml` builds every push and pull request to `main`, on Windows and (job
-`macos`) on macOS. Pushing a `v*` tag then builds the installer, runs the installer smoke test, and
-only if that and the macOS build pass publishes a GitHub Release with:
+`.github/workflows/build.yml` builds every push and pull request to `main` on Windows (CI has no
+macOS jobs; see [Mac release (local)](#mac-release-local)). Pushing a `v*` tag then builds the
+installer, runs the installer smoke test, and only if that passes publishes a GitHub Release with:
 
 - `NoteMode-v<ver>-win-x64.zip` (portable: `NoteMode.exe` and the license files)
 - `NoteMode-Setup-<ver>.exe`
-- `NoteMode-<ver>-macos-universal.dmg` (ad-hoc signed, not notarized)
 - `SHA256SUMS.txt` (verify with `sha256sum -c`) and `THIRD_PARTY_LICENSES.txt`
+
+The same Windows files are then published on Drydock (the self-hosted release server) by the
+`drydock` job.
 
 The unsigned MSIX for Partner Center is a workflow artifact, not part of the release.
 
@@ -130,6 +132,31 @@ tagging.
 Manual runs (Actions > Build > Run workflow) build the installer and MSIX from any branch for
 testing. They are never code-signed and are versioned `0.0.<run>`, which the installer refuses to
 put over an installed release.
+
+### Mac release (local)
+
+The Mac app is built on a Mac and published to Drydock by hand. From the release tag, with the
+version in `src-tauri/tauri.version.json` (`{"version": "X.Y.Z"}`):
+
+```bash
+export CI=true   # the dmg step opens no Finder window
+export TAURI_SIGNING_PRIVATE_KEY=... TAURI_SIGNING_PRIVATE_KEY_PASSWORD=...   # signs the update bundle
+npx tauri build --target universal-apple-darwin --bundles app,dmg --features drydock-updates \
+  --config src-tauri/tauri.version.json --config src-tauri/tauri.drydock.conf.json
+```
+
+Only this build checks for updates (cargo feature `drydock-updates` +
+`src-tauri/tauri.drydock.conf.json`). From `target/universal-apple-darwin/release/bundle/`, copy
+`dmg/*.dmg`, `macos/*.app.tar.gz` and `macos/*.app.tar.gz.sig` to
+`NoteMode-<ver>-macos-universal.{dmg,app.tar.gz,app.tar.gz.sig}` (Drydock tells platform and
+architecture apart by file name), then:
+
+```bash
+~/github/drydock/scripts/publish.sh notemode <ver> --notes-file docs/releases/v<ver>.md \
+  NoteMode-<ver>-macos-universal.{dmg,app.tar.gz,app.tar.gz.sig}
+```
+
+It adds to the version's release (files of the same name are replaced).
 
 ### Code signing
 
