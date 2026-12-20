@@ -2200,7 +2200,7 @@ dependencies = [
 
 [[package]]
 name = "notemode"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "notemode-core",
  "notemode-store",
@@ -2218,7 +2218,7 @@ dependencies = [
 
 [[package]]
 name = "notemode-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "encoding_rs",
  "regex",
@@ -2228,7 +2228,7 @@ dependencies = [
 
 [[package]]
 name = "notemode-store"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "chrono",
  "notemode-core",
