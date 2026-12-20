@@ -57,10 +57,9 @@ NoteMode under "Open With" for text and code files (`bundle.fileAssociations` in
 `src-tauri/tauri.conf.json`); the icons in `src-tauri/icons` are generated from `app-icon.png` with
 `npx tauri icon app-icon.png -o src-tauri/icons`.
 
-Tauri signs the app ad hoc (`signingIdentity "-"`). That is not a Developer ID signature and the
-app is not notarized, so Gatekeeper blocks a downloaded copy until its quarantine flag is removed
-(`xattr -dr com.apple.quarantine /Applications/NoteMode.app`). Signing with a Developer ID and
-notarizing needs a paid Apple Developer account and is not set up.
+Local builds are signed ad hoc (`signingIdentity "-"`). The Drydock release is signed with a
+Developer ID and notarized by `scripts/release-mac.sh` (see "Mac release (local)" below), so it
+opens on any Mac without a Gatekeeper warning.
 
 ## Installer
 
@@ -135,28 +134,26 @@ put over an installed release.
 
 ### Mac release (local)
 
-The Mac app is built on a Mac and published to Drydock by hand. From the release tag, with the
-version in `src-tauri/tauri.version.json` (`{"version": "X.Y.Z"}`):
+On this Mac, from the release commit (the version comes from `src-tauri/tauri.conf.json`):
 
 ```bash
-export CI=true   # the dmg step opens no Finder window
-export TAURI_SIGNING_PRIVATE_KEY=... TAURI_SIGNING_PRIVATE_KEY_PASSWORD=...   # signs the update bundle
-npx tauri build --target universal-apple-darwin --bundles app,dmg --features drydock-updates \
-  --config src-tauri/tauri.version.json --config src-tauri/tauri.drydock.conf.json
+scripts/release-mac.sh            # build, sign, notarize, publish to Drydock
+DRY_RUN=1 scripts/release-mac.sh  # the same into artifacts/macos/, publishing nothing
+ADHOC=1 scripts/release-mac.sh    # ad-hoc signed test build without the certificate; never published
 ```
 
-Only this build checks for updates (cargo feature `drydock-updates` +
-`src-tauri/tauri.drydock.conf.json`). From `target/universal-apple-darwin/release/bundle/`, copy
-`dmg/*.dmg`, `macos/*.app.tar.gz` and `macos/*.app.tar.gz.sig` to
-`NoteMode-<ver>-macos-universal.{dmg,app.tar.gz,app.tar.gz.sig}` (Drydock tells platform and
-architecture apart by file name), then:
+It builds the universal (Apple Silicon + Intel) app with `--features drydock-updates --config src-tauri/tauri.drydock.conf.json`,
+signs it with the **Developer ID Application** certificate (hardened runtime, secure timestamp),
+notarizes and staples it with `~/github/drydock/scripts/mac-notarize.sh` (notarytool keychain
+profile `drydock-notary`), then makes the updater bundle (`.app.tar.gz`, signed with the updater
+key into `.sig`) and the `.dmg` from the stapled app, and signs, notarizes and staples the dmg too.
+Notes come from `docs/releases/v<ver>.md` if it exists, else the annotated tag. The release path stops if the identity or the notary profile is missing; only `ADHOC=1` builds
+without them, and those are never published. `tauri.conf.json` keeps ad-hoc signing (`"-"`) for
+every other build: the script passes the identity on the command line.
 
-```bash
-~/github/drydock/scripts/publish.sh notemode <ver> --notes-file docs/releases/v<ver>.md \
-  NoteMode-<ver>-macos-universal.{dmg,app.tar.gz,app.tar.gz.sig}
-```
-
-It adds to the version's release (files of the same name are replaced).
+Files: `NoteMode-<ver>-macos-universal.{dmg,app.tar.gz,app.tar.gz.sig}` (Drydock tells platform and architecture apart by file name). `publish.sh` adds them
+to the same version CI published the other platforms to, creating it if needed. Token:
+`DRYDOCK_TOKEN`, else the `registry.dodd.rocks` login in the keychain.
 
 ### Code signing
 

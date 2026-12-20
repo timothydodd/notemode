@@ -52,9 +52,8 @@ macOS 12 or later (Apple Silicon and Intel; published separately, not on GitHub 
 | --- | --- |
 | `NoteMode-<ver>-macos-universal.dmg` | Open it and drag NoteMode to Applications. |
 
-The Mac app is not notarized by Apple, so macOS blocks a downloaded copy the first time. After
-copying it to Applications, run `xattr -dr com.apple.quarantine /Applications/NoteMode.app` once
-(or right-click NoteMode > Open).
+The Mac app is signed with a Developer ID and notarized by Apple, so it opens without a security
+warning.
 
 `SHA256SUMS.txt` in each release lists the file hashes.
 

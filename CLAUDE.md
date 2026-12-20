@@ -141,7 +141,8 @@ in-window menu strip.
   removes the old MSI. Smoke test: `packaging/Test-Installer.ps1`.
 - `packaging/Build-Msix.ps1` + `packaging/Package.appxmanifest` for the Microsoft Store.
 - macOS: `npx tauri build --target universal-apple-darwin --bundles app,dmg` (ad-hoc signed via
-  `bundle.macOS.signingIdentity "-"`, not notarized).
+  `bundle.macOS.signingIdentity "-"`); the Drydock release is signed with Developer ID and notarized
+  by `scripts/release-mac.sh` (`DRY_RUN=1` builds without publishing).
 - `.github/workflows/build.yml`: build + tests on push/PR (Windows only; CI has no macOS jobs);
   `v*` tags (and manual runs) build the installer, portable zip and MSIX, sign with Azure Trusted
   Signing when configured, smoke-test the installer, then publish the GitHub release. The version
