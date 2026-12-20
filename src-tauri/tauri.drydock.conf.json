@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://registry.dodd.rocks/api/v1/projects/notemode/tauri/{{target}}/{{arch}}/{{current_version}}"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc2OTk4OEUwM0NENzk2QjgKUldTNGx0Yzg0SWlaZHUrNGgyNktsNU9DRG9YaFgyelM5azcyUFpJSDJtam42TGlRNGwzVjA5TjEK"
+    }
+  }
+}

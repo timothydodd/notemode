@@ -1,5 +1,6 @@
 mod associations;
 mod commands;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -121,6 +122,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Does nothing unless built with the drydock-updates feature.
+        .plugin(updates::init())
         // Decorations come from the config (frameless on Windows only), never from saved state:
         // a stale `decorated: false` would leave the macOS window without its title bar.
         .plugin(

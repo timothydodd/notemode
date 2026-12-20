@@ -25,6 +25,14 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 serde = { workspace = true }
 serde_json = { workspace = true }
+# In-app updates from Drydock, behind the drydock-updates feature (src/updates.rs).
+tauri-plugin-updater = { version = "2", optional = true }
+
+[features]
+# Off by default: only the macOS build published to Drydock turns it on, together with
+# tauri.drydock.conf.json (the drydock-macos job in .github/workflows/build.yml). Local, dev,
+# GitHub-release and Microsoft Store builds never contain the updater.
+drydock-updates = ["dep:tauri-plugin-updater"]
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
