@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
 import { MENU_NAMES, useAppMenus, type MenuName } from "../hooks/useAppMenus";
 import type { MenuItemSpec } from "../stores/ui";
+import { updatesEnabled } from "../lib/ipc";
 import { quitApp } from "../stores/session";
 import { useUiStore } from "../stores/ui";
 
@@ -18,8 +19,9 @@ function macItems(items: MenuItemSpec[]): MenuItemSpec[] {
 }
 
 /**
- * Installs the native macOS menu bar: the app menu (About, Settings, Quit), File, Edit (native
- * undo/clipboard items plus Find), View and Window. Renders nothing.
+ * Installs the native macOS menu bar: the app menu (About, Check for Updates in the Drydock build,
+ * Settings, Quit), File, Edit (native undo/clipboard items plus Find), View and Window. Renders
+ * nothing.
  *
  * Items carry no accelerators (except Quit): `useShortcuts` already handles the keys, and a native
  * accelerator would run the action a second time.
@@ -28,6 +30,11 @@ export default function NativeMenu() {
   const menus = useAppMenus();
   const menusRef = useRef(menus);
   menusRef.current = menus;
+  // Only the Drydock build can update itself; the updates plugin (Rust) handles the click by id.
+  const [canUpdate, setCanUpdate] = useState(false);
+  useEffect(() => {
+    updatesEnabled().then(setCanUpdate, () => setCanUpdate(false));
+  }, []);
 
   const signature = useMemo(() => JSON.stringify(MENU_NAMES.map((name) => macItems(menus[name]).map((i) => [i.label, i.separator, i.disabled, i.checked]))), [menus]);
 
@@ -51,6 +58,7 @@ export default function NativeMenu() {
               text: "NoteMode",
               items: [
                 { id: "about", text: "About NoteMode", action: openSettings },
+                ...(canUpdate ? [{ id: "drydock-check-updates", text: "Check for Updates…" }] : []),
                 { item: "Separator" },
                 { id: "settings", text: "Settings...", action: openSettings },
                 { item: "Separator" },
@@ -90,7 +98,7 @@ export default function NativeMenu() {
         console.error("Failed to build the macOS menu", e);
       }
     });
-  }, [signature]);
+  }, [signature, canUpdate]);
 
   return null;
 }

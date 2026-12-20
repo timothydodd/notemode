@@ -54,3 +54,5 @@ export const setFileAssociations = (changes: { extension: string; associated: bo
 // --- lifecycle ---
 export const logError = (message: string) => invoke<void>("log_error", { message });
 export const exitApp = () => invoke<void>("exit_app");
+/** True only in the Drydock build, which can update itself. */
+export const updatesEnabled = () => invoke<boolean>("updates_enabled");

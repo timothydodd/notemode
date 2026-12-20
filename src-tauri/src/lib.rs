@@ -169,6 +169,7 @@ pub fn run() {
             commands::set_file_associations,
             commands::log_error,
             commands::exit_app,
+            updates::updates_enabled,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
