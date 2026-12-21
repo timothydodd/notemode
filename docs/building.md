@@ -110,8 +110,8 @@ installer, runs the installer smoke test, and only if that passes publishes a Gi
 - `NoteMode-Setup-<ver>.exe`
 - `SHA256SUMS.txt` (verify with `sha256sum -c`) and `THIRD_PARTY_LICENSES.txt`
 
-The same Windows files are then published on Drydock (the self-hosted release server) by the
-`drydock` job.
+CI doesn't publish to Drydock: the Windows files live on the GitHub release, and Drydock only gets
+the Mac build.
 
 The unsigned MSIX for Partner Center is a workflow artifact, not part of the release.
 
