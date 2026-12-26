@@ -102,7 +102,7 @@ UI changes. The privacy policy is `docs/privacy.md`.
 
 ## Releases
 
-`.github/workflows/build.yml` builds every push and pull request to `main` on Windows (CI has no
+`.github/workflows/build.yml` builds every push to `main` on Windows (CI has no
 macOS jobs; see [Mac release (local)](#mac-release-local)). Pushing a `v*` tag then builds the
 installer, runs the installer smoke test, and only if that passes publishes a GitHub Release with:
 

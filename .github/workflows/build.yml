@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
-    branches: [main]
   # Test builds on demand from any branch (Actions > Build > Run workflow). They are never signed.
   # Versioned 0.0.<run> (which the installer refuses to put over an installed release) unless a
   # version is given, e.g. 1.2.0 for a pre-release to install over 1.1.x.

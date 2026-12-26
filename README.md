@@ -114,4 +114,10 @@ previous C# / Avalonia version is kept in `_archive/` for reference.
 
 ## License
 
-[MIT](LICENSE). Issues and pull requests are welcome.
+[MIT](LICENSE).
+
+## Contributing
+
+This project does not accept code contributions, mainly for security reasons, and pull requests are
+turned off. Bug reports and suggestions are welcome in
+[Issues](https://github.com/timothydodd/notemode/issues). See [CONTRIBUTING.md](CONTRIBUTING.md).

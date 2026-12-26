@@ -143,7 +143,7 @@ in-window menu strip.
 - macOS: `npx tauri build --target universal-apple-darwin --bundles app,dmg` (ad-hoc signed via
   `bundle.macOS.signingIdentity "-"`); the Drydock release is signed with Developer ID and notarized
   by `scripts/release-mac.sh` (`DRY_RUN=1` builds without publishing).
-- `.github/workflows/build.yml`: build + tests on push/PR (Windows only; CI has no macOS jobs);
+- `.github/workflows/build.yml`: build + tests on push to `main` (Windows only; CI has no macOS jobs);
   `v*` tags (and manual runs) build the installer, portable zip and MSIX, sign with Azure Trusted
   Signing when configured, smoke-test the installer, then publish the GitHub release. The version
   comes from the tag (`src-tauri/tauri.version.json`); bump `version` in `Cargo.toml`,
