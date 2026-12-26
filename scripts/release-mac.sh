@@ -37,6 +37,11 @@ NOTARY_PROFILE=${NOTARY_PROFILE:-drydock-notary}
 NOTARIZE=$HOME/github/drydock/scripts/mac-notarize.sh
 die() { echo "release-mac: $*" >&2; exit 1; }
 
+# The GitHub release (built by CI from the same tag) fails without this file, so stop here too.
+if [ -z "${ADHOC:-}" ] && ! grep -q '[^[:space:]]' "docs/releases/$TAG.md" 2>/dev/null; then
+  die "missing docs/releases/$TAG.md: write and commit the release notes before tagging (docs/releases/README.md)"
+fi
+
 if [ -n "${ADHOC:-}" ]; then
   IDENTITY=-
   echo "release-mac: ADHOC=1, ad-hoc signed and not notarized; this build is never published" >&2

@@ -148,6 +148,12 @@ in-window menu strip.
   Signing when configured, smoke-test the installer, then publish the GitHub release. The version
   comes from the tag (`src-tauri/tauri.version.json`); bump `version` in `Cargo.toml`,
   `package.json` and `src-tauri/tauri.conf.json` when tagging.
+- **Release order:** write `docs/releases/v<ver>.md` (the tag build fails without it), bump the
+  versions, commit, tag, push. CI builds the Windows files and publishes the GitHub release (after
+  approval of the `release` environment); the Mac build is made on this Mac with
+  `scripts/release-mac.sh` and goes to Drydock only.
+- **Public repo:** never commit keys, certificates, tokens or `.env` files. CI secrets live in the
+  GitHub `release` environment, Mac signing keys in the keychain and `~/.tauri`.
 - **Every release needs `docs/releases/<tag>.md`** (what NoteMode is, what's new in plain
   user-facing language, downloads/signing) committed before the tag is pushed; CI publishes it as
   the release description and fails the tag build without it. When editing an existing release,

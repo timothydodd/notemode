@@ -33,6 +33,19 @@ Thumbs.db
 Desktop.ini
 *~
 
+# Secrets: this repository is public, never commit keys, certificates or tokens
+.env
+.env.*
+!.env.example
+*.key
+*.key.pub
+*.pem
+*.pfx
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+
 # Logs
 *.log
 npm-debug.log*
